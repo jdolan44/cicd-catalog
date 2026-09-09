@@ -1,0 +1,3 @@
+INSERT INTO product (name, category, description, unit_price, stock_quantity, discontinued) VALUES ('Wireless Headphones', 'ELECTRONICS', 'Bluetooth wireless headphones.', 79.99, 25, false);
+INSERT INTO product (name, category, description, unit_price, stock_quantity, discontinued) VALUES ('USB-C Charger', 'ELECTRONICS', 'Fast charging USB-C charger.', 29.99, 50, false);
+INSERT INTO product (name, category, description, unit_price, stock_quantity, discontinued) VALUES ('Classic T-Shirt', 'CLOTHING', 'Cotton T-shirt.', 19.99, 100, false);
