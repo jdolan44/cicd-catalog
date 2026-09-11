@@ -1,7 +1,8 @@
 package com.fantastic.catalog;
 
-
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+
 import java.util.List;
 
 @RestController
@@ -9,55 +10,46 @@ import java.util.List;
 @CrossOrigin("*")
 public class ProductController {
 
-    private final ProductRepository repository;
+    private final ProductService service;
 
-    public ProductController(ProductRepository repository) {
-        this.repository = repository;
+    public ProductController(ProductService service) {
+        this.service = service;
     }
 
     @GetMapping
     public List<Product> getAllProducts() {
-        return repository.findAll();
+        return service.getAllProducts();
     }
 
     @GetMapping("/{id}")
     public Product getProductById(@PathVariable Long id) {
-        return repository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Product not found"));
+        return service.getProductById(id);
     }
 
     @GetMapping("/category/{category}")
-    public List<Product> getProductsByCategory(@PathVariable String category) {
-        return repository.findByCategoryIgnoreCase(category);
+    public List<Product> getProductsByCategory(
+            @PathVariable String category) {
+
+        return service.getProductsByCategory(category);
     }
 
     @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
     public Product createProduct(@RequestBody Product product) {
-        return repository.save(product);
+        return service.createProduct(product);
     }
 
     @PutMapping("/{id}")
     public Product updateProduct(
             @PathVariable Long id,
-            @RequestBody Product updatedProduct) {
+            @RequestBody Product product) {
 
-        return repository.findById(id)
-                .map(product -> {
-
-                    product.setName(updatedProduct.getName());
-                    product.setCategory(updatedProduct.getCategory());
-                    product.setDescription(updatedProduct.getDescription());
-                    product.setUnitPrice(updatedProduct.getUnitPrice());
-                    product.setStockQuantity(updatedProduct.getStockQuantity());
-                    product.setDiscontinued(updatedProduct.getDiscontinued());
-
-                    return repository.save(product);
-                })
-                .orElseThrow(() -> new RuntimeException("Product not found"));
+        return service.updateProduct(id, product);
     }
 
     @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteProduct(@PathVariable Long id) {
-        repository.deleteById(id);
+        service.deleteProduct(id);
     }
 }
