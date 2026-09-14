@@ -1,5 +1,6 @@
 package com.fantastic.catalog;
 
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,16 +36,16 @@ public class ProductController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Product createProduct(@RequestBody Product product) {
-        return service.createProduct(product);
+    public Product createProduct(@Valid @RequestBody ProductRequest request) {
+        return service.createProduct(request.toProduct());
     }
 
     @PutMapping("/{id}")
     public Product updateProduct(
             @PathVariable Long id,
-            @RequestBody Product product) {
+            @Valid @RequestBody ProductRequest request) {
 
-        return service.updateProduct(id, product);
+        return service.updateProduct(id, request.toProduct());
     }
 
     @DeleteMapping("/{id}")
