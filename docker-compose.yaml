@@ -1,5 +1,5 @@
 services:
-  db:
+  postgres:
     image: postgres:15-alpine
     container_name: catalogdb
     environment:
@@ -21,9 +21,11 @@ services:
     ports:
       - "8080:8080"
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
     environment:
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/catalogdb
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://postgres:5432/catalogdb
+      - SPRING_DATASOURCE_USERNAME=catalog_admin
+      - SPRING_DATASOURCE_PASSWORD=catalog_admin_password
 volumes:
   pgdata:
