@@ -6,12 +6,12 @@
   - The final base image is a "distroless" version of Debian, provided by Google. This image contains only the executable and what is required to run it.
 - I considered using a slightly different JRE (eclipse-temurin has many different strands) but all of them sat at around ~400MB on Windows.
 
-build command: 
+### Build command: 
 ```bash
 docker build -t catalog-api .
 ```
 
-run command:
+### Run command:
 ```bash
 docker run -d \
 --name catalog-api \
