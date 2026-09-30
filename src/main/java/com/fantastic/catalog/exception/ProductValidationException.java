@@ -1,4 +1,4 @@
-package com.fantastic.catalog;
+package com.fantastic.catalog.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.ResponseStatus;

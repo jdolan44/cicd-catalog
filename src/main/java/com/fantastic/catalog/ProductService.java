@@ -1,5 +1,8 @@
 package com.fantastic.catalog;
 
+import com.fantastic.catalog.entity.Product;
+import com.fantastic.catalog.exception.ProductNotFoundException;
+import com.fantastic.catalog.exception.ProductValidationException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
