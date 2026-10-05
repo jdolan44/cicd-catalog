@@ -80,6 +80,61 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!--JaCoCo-->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.15</version>
+                <executions>
+                    <execution>
+                        <id>initialize-jacoco</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>generate-jacoco-report</id>
+                        <phase>test</phase>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                        <!-- Add the configuration block below to handle exclusions -->
+                        <configuration>
+                            <excludes>
+                                <!-- Exclude the main Spring Boot entry point application -->
+                                <addItem>com/fantastic/catalog/CatalogApplication.class</addItem>
+                                <addItem>com/fantastic/catalog/entity/*</addItem>
+                                <addItem>com/fantastic/catalog/transfer/*</addItem>
+                                <addItem>com/fantastic/catalog/exception/*</addItem>
+                            </excludes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <!--Pitest-->
+            <plugin>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-maven</artifactId>
+                <version>1.25.1</version>
+                <dependencies>
+                    <dependency>
+                        <groupId>org.pitest</groupId>
+                        <artifactId>pitest-junit5-plugin</artifactId>
+                        <version>1.2.3</version> <!-- versioned independently of pitest-maven -->
+                    </dependency>
+                </dependencies>
+                <configuration>
+                    <targetClasses>
+                        <param>com.fantastic.catalog.ProductService</param>
+                        <param>com.fantastic.catalog.ProductController</param>
+                    </targetClasses>
+                    <targetTests>
+                        <param>com.fantastic.catalog.ProductServiceTest</param>
+                        <param>com.fantastic.catalog.ProductControllerTest</param>
+                    </targetTests>
+                    <verbose>true</verbose>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 
