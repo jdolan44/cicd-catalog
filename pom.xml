@@ -127,10 +127,12 @@
                     <targetClasses>
                         <param>com.fantastic.catalog.ProductService</param>
                         <param>com.fantastic.catalog.ProductController</param>
+                        <param>com.fantastic.catalog.coveragedemo.ProductAvailabilityPolicy</param>
                     </targetClasses>
                     <targetTests>
                         <param>com.fantastic.catalog.ProductServiceTest</param>
                         <param>com.fantastic.catalog.ProductControllerTest</param>
+                        <param>com.fantastic.catalog.coveragedemo.ProductAvailabilityPolicyTest</param>
                     </targetTests>
                     <verbose>true</verbose>
                 </configuration>
