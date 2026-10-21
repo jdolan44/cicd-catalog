@@ -96,7 +96,7 @@ public class ProductService {
              * A discontinued product cannot have its stock increased.
              */
             if (updatedProduct.getStockQuantity()
-                    < existingProduct.getStockQuantity()) { //bug: flipped > to <
+                    > existingProduct.getStockQuantity()) {
 
                 throw new ProductValidationException(
                         "The stock quantity of a discontinued product cannot be increased"
