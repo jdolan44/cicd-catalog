@@ -11,7 +11,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/products")
 @CrossOrigin("*")
-public class ProductController //missing open brace here!!
+public class ProductController {
 
     private final ProductService service;
 
