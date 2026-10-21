@@ -1,4 +1,20 @@
-build:
+stages:
+  - build
+  - test
+
+default:
   image: maven:3.9.16-eclipse-temurin-17-noble
+
+build:
+  stage: build
   script:
     - mvn --batch-mode compile
+  artifacts:
+    paths:
+      - target/
+    expire_in: 1 hour
+
+unit-test:
+  stage: test
+  script:
+    - mvn --batch-mode test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
