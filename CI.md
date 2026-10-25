@@ -1,5 +1,7 @@
 # CI Notes
 
+## Extra Part: Secrets
+As asked, the repository has been configured to no longer contain secrets. [Here](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/-/commit/ff0b9401d2dc6b1921f8c25c6b57f73d417e8b88) is the exact commit in which all secrets were removed from the repository. All vital secrets still in the repository before this commit have been changed.
 ## Part 1: First Pipeline
 
 To introduce a compiler error, I removed the opening brace used in the class declaration for `ProductController.java`. The below image shows the introduced bug on the left, as well as its corresponding fix on the right.
