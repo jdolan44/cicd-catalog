@@ -109,6 +109,25 @@
                             </excludes>
                         </configuration>
                     </execution>
+                    <execution>
+                        <id>check-coverage</id>
+                        <phase>test</phase>
+                        <goals><goal>check</goal></goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>0.80</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
                 </executions>
             </plugin>
             <!--Pitest-->
@@ -135,6 +154,11 @@
                         <param>com.fantastic.catalog.coveragedemo.ProductAvailabilityPolicyTest</param>
                     </targetTests>
                     <verbose>true</verbose>
+                    <excludedTestClasses><param>*IntegrationTest</param></excludedTestClasses>
+                    <mutationThreshold>60</mutationThreshold>
+                    <coverageThreshold>80</coverageThreshold>
+                    <timestampedReports>false</timestampedReports>
+                    <outputFormats><param>HTML</param><param>XML</param></outputFormats>
                 </configuration>
             </plugin>
         </plugins>

@@ -2,13 +2,23 @@ stages:
   - build
   - test
 
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
+  MAVEN_CLI_OPTS: "--batch-mode --no-transfer-progress"
+
 default:
   image: maven:3.9.16-eclipse-temurin-17-noble
+  cache:
+    key:
+      files:
+        - pom.xml
+    paths:
+      - .m2/repository
 
 build:
   stage: build
   script:
-    - mvn --batch-mode compile
+    - mvn $MAVEN_CLI_OPTS compile
   artifacts:
     paths:
       - target/
@@ -17,4 +27,26 @@ build:
 unit-test:
   stage: test
   script:
-    - mvn --batch-mode test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
+    - mvn $MAVEN_CLI_OPTS test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
+    - awk -F"," '{ instructions += $4 + $5; covered += $5 } END { print covered, "/", instructions, "instructions covered"; print 100*covered/instructions, "% covered" }' target/site/jacoco/jacoco.csv
+  coverage: '/(\d+(?:\.\d+)?) % covered/'
+  artifacts:
+    when: always
+    paths:
+      - target/site/jacoco/
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+      coverage_report:
+        coverage_format: jacoco
+        path: target/site/jacoco/jacoco.xml
+
+mutation-test:
+  stage: test
+  script:
+    - mvn --batch-mode test-compile org.pitest:pitest-maven:mutationCoverage
+  artifacts:
+    when: always
+    expire_in: 1 week
+    expose_as: 'PITest report'
+    paths:
+      - target/pit-reports/
