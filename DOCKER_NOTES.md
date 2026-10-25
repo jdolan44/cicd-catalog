@@ -17,7 +17,13 @@ docker run -d \
 --name catalog-api \
 -p 8080:8080 \
 -e SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/catalogdb \
--e SPRING_DATASOURCE_USERNAME=catalog_admin \
--e SPRING_DATASOURCE_PASSWORD=catalog_admin_password \
+-e SPRING_DATASOURCE_USERNAME \
+-e SPRING_DATASOURCE_PASSWORD \
 catalog-api
 ```
+
+Export `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD` in your shell before using this command. Running the app directly also requires `SPRING_DATASOURCE_URL`.
+
+For Docker Compose, copy `.env.example` to `.env`, set a strong unique password, then run `docker compose up --build`. Compose reads `.env` automatically and supplies the database settings to both services. Keep `.env` private; it is excluded from Git and Docker builds.
+
+For an existing `pgdata` volume, update the PostgreSQL user's password to match `.env` before restarting the app. `POSTGRES_PASSWORD` only initializes the password for a new database; changing it does not rotate an existing database password.
