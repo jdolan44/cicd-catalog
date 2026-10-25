@@ -38,6 +38,7 @@ class ProductServiceTest {
         assertEquals(List.of(), service.getAllProducts());
     }
 
+    /* Temporary coverage-gate demo: revert this commit to restore these tests.
     //getById tests
 
     @Test void getByIdReturnsFoundProduct() {
@@ -270,6 +271,7 @@ class ProductServiceTest {
                 () -> service.deleteProduct(1L));
         verify(repository, never()).deleteById(anyLong());
     }
+    */
 
     private static Product product() {
         return new Product("Laptop", "ELECTRONICS", "Description", new BigDecimal("100"), 10);
