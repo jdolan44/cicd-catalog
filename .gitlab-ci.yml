@@ -28,7 +28,11 @@ unit-test:
   stage: test
   script:
     - mvn $MAVEN_CLI_OPTS test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
-    - awk -F"," '{ instructions += $4 + $5; covered += $5 } END { print covered, "/", instructions, "instructions covered"; print 100*covered/instructions, "% covered" }' target/site/jacoco/jacoco.csv
+  after_script:
+    - |
+      if [ -f target/site/jacoco/jacoco.csv ]; then
+        awk -F"," '{ instructions += $4 + $5; covered += $5 } END { if (instructions > 0) { print covered, "/", instructions, "instructions covered"; print 100*covered/instructions, "% covered" } }' target/site/jacoco/jacoco.csv
+      fi
   coverage: '/(\d+(?:\.\d+)?) % covered/'
   artifacts:
     when: always
