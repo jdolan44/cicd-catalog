@@ -44,6 +44,22 @@ unit-test:
         coverage_format: jacoco
         path: target/site/jacoco/jacoco.xml
 
+integration-test:
+  stage: test
+  services:
+    - name: docker:27-dind
+      alias: docker
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    TESTCONTAINERS_HOST_OVERRIDE: "docker"
+  script:
+    - mvn $MAVEN_CLI_OPTS test -Dtest='*IntegrationTest' -Djacoco.skip=true
+  artifacts:
+    when: always
+    reports:
+      junit: target/surefire-reports/TEST-*.xml
+
 mutation-test:
   stage: test
   script:
