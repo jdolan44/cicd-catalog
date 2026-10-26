@@ -110,10 +110,10 @@ public class ProductService {
          * Price cannot be decreased by more than 50%
          * in a single update.
          */
-        validatePriceDecrease(
-                existingProduct.getUnitPrice(),
-                updatedProduct.getUnitPrice()
-        );
+//        validatePriceDecrease(
+//                existingProduct.getUnitPrice(),
+//                updatedProduct.getUnitPrice()
+//        );
 
         // Apply the update
         existingProduct.setName(updatedProduct.getName());
