@@ -228,6 +228,38 @@ class ProductServiceTest {
         verify(repository, never()).save(any());
     }
 
+    @Test void updateAllowsPriceChangeIfUpdateDiscontinuesIt() {
+        Product existing = product();
+        existing.setDiscontinued(false);
+        Product input = product();
+        input.setUnitPrice(new BigDecimal("120.00"));
+        input.setDiscontinued(true);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        service.updateProduct(1L, input);
+
+        assertAll(
+                () -> assertEquals(0, new BigDecimal("120.00").compareTo(existing.getUnitPrice())),
+                () -> assertEquals(true, existing.getDiscontinued()));
+        verify(repository).save(existing);
+    }
+
+    @Test void updateAllowsStockIncreaseIfUpdateDiscontinuesIt() {
+        Product existing = product();
+        existing.setDiscontinued(false);
+        Product input = product();
+        input.setStockQuantity(15);
+        input.setDiscontinued(true);
+        when(repository.findById(1L)).thenReturn(Optional.of(existing));
+
+        service.updateProduct(1L, input);
+
+        assertAll(
+                () -> assertEquals(15, existing.getStockQuantity()),
+                () -> assertEquals(true, existing.getDiscontinued()));
+        verify(repository).save(existing);
+    }
+
     @Test void updateRejectsDiscontinuedStockIncrease() {
         Product existing = product();
         existing.setDiscontinued(true);
