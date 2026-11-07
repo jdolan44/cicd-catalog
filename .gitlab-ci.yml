@@ -113,20 +113,12 @@ docker-image:
   image: docker:27
   cache: []
   needs: ["package-jar"]
-  before_script:
-    - export REGISTRY_IMAGE=$(echo "$REGISTRY_IMAGE" | tr '[:upper:]' '[:lower:]')
-    - |
-      if [ -n "$REGISTRY_PASSWORD" ]; then
-        echo "$REGISTRY_PASSWORD" | docker login -u "$REGISTRY_USER" --password-stdin "$REGISTRY"
-      else
-        echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$REGISTRY"
-      fi
 
   script:
+    - export REGISTRY_IMAGE=$(echo "$REGISTRY_IMAGE" | tr '[:upper:]' '[:lower:]')
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
     # Build once with both tags
-    - docker build -f Dockerfile.ci
-      -t "$REGISTRY_IMAGE:latest"
-      -t "$REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker build -f Dockerfile.ci -t "$REGISTRY_IMAGE:latest" -t "$REGISTRY_IMAGE:$CI_COMMIT_SHA" .
 
     # Push both tags
     - docker push "$REGISTRY_IMAGE:$CI_COMMIT_SHA"
