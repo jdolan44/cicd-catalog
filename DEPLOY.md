@@ -16,3 +16,28 @@ catalog-worker2         Ready    <none>          2m23s   v1.33.4   172.18.0.4   
 
 Below is a screenshot of the two image tags published during the successful pipeline. During each docker-image stage, the image is built and then published with two tags, `latest` and its commit SHA (in later commits, this is changed to a shortened SHA).
 ![img.png](images/docker_image_tags.png)
+
+## P3: Database Secrets
+
+Output from `kubectl get secrets`:
+```text
+NAME              TYPE                             DATA   AGE
+catalog-db        Opaque                           3      3m29s
+gitlab-registry   kubernetes.io/dockerconfigjson   1      16m
+```
+
+Output from `kubectl describe secret catalog-db`:
+```text
+Name:         catalog-db
+Namespace:    default
+Labels:       <none>
+Annotations:  <none>
+
+Type:  Opaque
+
+Data
+====
+POSTGRES_DB:        9 bytes
+POSTGRES_PASSWORD:  43 bytes
+POSTGRES_USER:      13 bytes
+```

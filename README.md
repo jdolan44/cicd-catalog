@@ -14,10 +14,25 @@ tar -xzf cloud-provider-kind*.tar.gz -C ~/cloud-provider-kind-install
 sudo install -m 755 ~/cloud-provider-kind-install/cloud-provider-kind /usr/local/bin/cloud-provider-kind
 ```
 
-### How to get to Windows files from WSL Ubuntu:
+### How to get to project files from WSL Ubuntu:
 
 ```bash
-cd /mnt/c
+cd /mnt/c/Users/josep/IdeaProjects/catalog-api/
+```
+
+### Adding Secrets:
+
+*Gitlab registry access*
+```bash
+kubectl create secret docker-registry gitlab-registry \
+--docker-server=registry.gitlab.com \
+--docker-username=<deploy-token-username> \
+--docker-password=<deploy-token>
+```
+
+*database secrets from .env*
+```bash
+kubectl create secret generic catalog-db --from-env-file=.env
 ```
 
 ## How to Start the App
