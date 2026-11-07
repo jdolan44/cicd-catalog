@@ -104,7 +104,7 @@ package-jar:
     - mvn $MAVEN_CLI_OPTS package -DskipTests
   artifacts:
     paths:
-      - target/catalog-app-*.jar
+      - target/catalog-*.jar
     expire_in: 1 week
 
 docker-image:
