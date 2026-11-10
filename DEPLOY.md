@@ -217,3 +217,78 @@ date: Mon, 09 Nov 2026 21:57:21 GMT
 server: envoy
 content-length: 0
 ```
+
+## P7. HTTPS at the Ingress
+
+### 1-2: Certificate and TLS Secret
+Terminal output for each command requested in steps 1-2:
+```text
+josep@JTDmachine:~$ openssl req -x509 -newkey rsa:2048 -nodes -days 90 \
+-keyout catalog.key -out catalog.crt \
+-subj "/CN=catalog.local" -addext "subjectAltName=DNS:catalog.local"
+openssl x509 -in catalog.crt -noout -subject -ext subjectAltName -enddate
+......+.+.....+.+...+............+.........+...+..+...+......+.+.....+......+.......+.....+...+....+.........+..+++++++++++++++++++++++++++++++++++++++*...........+..........+..+...+....+.........+..............+.+......+...+...+..+......+.+.....+......+...+.........+.+.........+.....+...+....+......+.....+...+.+.....+.+..............+.+...+.....+.......+........+.+......+.....+.......+++++++++++++++++++++++++++++++++++++++*.......+......+........+.+.....+.......+.....+..................+.........+..........+.....+...+...............+.........+.+...+..............+...+.........+...+............+.............+........+....+...+......+...............+......+...+...+........+.......+..+.............+...............+.....+.........+.+..+................+..+...+.+......+..+.+..+...+....+...+.........+........+......+.........+...+.........+....+..............+.+...............+.........+.....+...+.........+...+.......+.....+...+.+.....+.........+...+...............+.......+............+........+...+...+....+...+...+..+.......+............+........+.+..+...................+....................+.+..+...+.......+..+.........+....+.....+.+.....+..........+.....+.+...........+..........+..+.......+.........+..+...+.......+.....+....+.....+...+.............+...+.....+....+.....+.......+.....+.+.........+...+........+.......+......+..+...+....+..+....+..+............+...+...+.+......+........+......+.+..+......................+......+...............+............+..+...+...+.........+...+...+..........+..+.+......+.....+.........+......+...+.+..+...+............+..........+...+.....+......+.+..+.+.........+.......................+..........+...+.....+.......+..+.+............+..+...+.......+...............++++++
+............+...+++++++++++++++++++++++++++++++++++++++*.+..+....+...+.....+.......+.....+++++++++++++++++++++++++++++++++++++++*..+....+.....+......+.......+...+.....+...+......+.+..+.....................+.........+.......+...+..+.+..............+....+..+..........++++++
+-----
+subject=CN=catalog.local
+X509v3 Subject Alternative Name:
+    DNS:catalog.local
+notAfter=Feb  8 02:37:24 2027 GMT
+
+josep@JTDmachine:~$ kubectl create secret tls catalog-tls --cert=catalog.crt --key=catalog.key
+
+secret/catalog-tls created
+
+josep@JTDmachine:~$ rm catalog.key
+
+josep@JTDmachine:~$ kubectl describe secret catalog-tls
+
+Name:         catalog-tls
+Namespace:    default
+Labels:       <none>
+Annotations:  <none>
+
+Type:  kubernetes.io/tls
+
+Data
+====
+tls.crt:  1159 bytes
+tls.key:  1704 bytes
+
+
+```
+
+### 3. TLS section added to Ingress
+Below shows the added TLS section of the ingress:
+```yaml
+  tls:
+    - hosts:
+        - catalog.local
+      secretName: catalog-tls
+
+  rules:
+```
+
+Result of `kubectl apply -f k8s/catalog-ingress.yaml` verifies that port 443 is in use for HTTPS.
+```text
+NAME              CLASS                 HOSTS           ADDRESS                            PORTS     AGE
+catalog-ingress   cloud-provider-kind   catalog.local   172.18.0.5,fc00:f853:ccd:e793::5   80, 443   25h
+```
+
+Command to connect via HTTPS:
+
+```bash
+curl -sS --cacert catalog.crt --resolve "catalog.local:${PORT}:127.0.0.1" https://catalog.local:${PORT}/api/v1/products
+```
+
+### 4. HTTPS request which verifies certificate:
+
+```text
+curl -sS --cacert catalog.crt --resolve "catalog.local:${PORT}:127.0.0.1" https://catalog.local:${PORT}/api/v1/products
+
+[{"id":1,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":2,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":3,"name":"Mechanical Keyboard","category":"ELECTRONICS","description":"A mechanical keyboard for testing the Ingress","unitPrice":79.99,"stockQuantity":15,"discontinued":false}]
+```
+
+### 5. TLS Troubleshooting
+During TLS setup, I ran into a few issues but was able to successfully troubleshoot them. First, I made changes to my ingress manifest but forgot to apply the changes using `kubectl apply`. I diagnosed this via the `kubectl get ingress` command, which showed that my ingress was not using port 443. After reapplying the manifest, I also forgot to switch the port number, since they are automatically reassigned after each apply. This is also when I realized that two separate ports are used to forward to 80 and 443 respectively.
+

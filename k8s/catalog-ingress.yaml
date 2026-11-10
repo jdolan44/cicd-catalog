@@ -6,6 +6,12 @@ metadata:
     app: catalog-api
 spec:
   ingressClassName: cloud-provider-kind
+
+  tls:
+    - hosts:
+        - catalog.local
+      secretName: catalog-tls
+
   rules:
     - host: catalog.local
       http:
