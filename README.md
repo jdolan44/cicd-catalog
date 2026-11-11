@@ -1,6 +1,40 @@
 # Catalog API
 ### *by Joseph Dolan*
 
+## Assignment 5 Notes to self:
+
+### How I installed cloud-provider-kind:0.12
+
+I first installed the v0.12 binary [here](https://github.com/kubernetes-sigs/cloud-provider-kind/releases/tag/v0.12.0) and saved it to my user directory in WSL Ubuntu. Then I ran the following:
+```bash
+# unzip the tar archive
+mkdir -p ~/cloud-provider-kind-install
+tar -xzf cloud-provider-kind*.tar.gz -C ~/cloud-provider-kind-install
+# install the binary
+sudo install -m 755 ~/cloud-provider-kind-install/cloud-provider-kind /usr/local/bin/cloud-provider-kind
+```
+
+### How to get to project files from WSL Ubuntu:
+
+```bash
+cd /mnt/c/Users/josep/IdeaProjects/catalog-api/
+```
+
+### Adding Secrets:
+
+*Gitlab registry access*
+```bash
+kubectl create secret docker-registry gitlab-registry \
+--docker-server=registry.gitlab.com \
+--docker-username=<deploy-token-username> \
+--docker-password=<deploy-token>
+```
+
+*database secrets from .env*
+```bash
+kubectl create secret generic catalog-db --from-env-file=.env
+```
+
 ## How to Start the App
 
 ### Option 1: Run Separately

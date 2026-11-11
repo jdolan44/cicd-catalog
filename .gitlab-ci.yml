@@ -1,6 +1,7 @@
 stages:
   - build
   - test
+  - package
 
 variables:
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2/repository"
@@ -15,8 +16,29 @@ default:
     paths:
       - .m2/repository
 
+.code-changes:
+  rules:
+    - if: $CI_COMMIT_TAG
+    - changes:
+        - src/**/*
+        - pom.xml
+        - Dockerfile*
+        - .gitlab-ci.yml
+
+.dind:
+  services:
+    - name: docker:27-dind
+      alias: docker
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: "tcp://docker:2375"
+    DOCKER_TLS_CERTDIR: ""
+    DOCKER_DRIVER: overlay2
+    TESTCONTAINERS_HOST_OVERRIDE: "docker"
+
 build:
   stage: build
+  extends: .code-changes
   script:
     - mvn $MAVEN_CLI_OPTS compile
   artifacts:
@@ -26,6 +48,7 @@ build:
 
 unit-test:
   stage: test
+  extends: .code-changes
   script:
     - mvn $MAVEN_CLI_OPTS test -Dtest='!*IntegrationTest' -Dsurefire.failIfNoSpecifiedTests=false
   after_script:
@@ -46,6 +69,7 @@ unit-test:
 
 integration-test:
   stage: test
+  extends: .code-changes
   services:
     - name: docker:27-dind
       alias: docker
@@ -62,6 +86,7 @@ integration-test:
 
 mutation-test:
   stage: test
+  extends: .code-changes
   script:
     - mvn --batch-mode test-compile org.pitest:pitest-maven:mutationCoverage
   coverage: '/Killed \d+ \((\d+(?:\.\d+)?)%\)/'
@@ -71,3 +96,38 @@ mutation-test:
     expose_as: 'PITest report'
     paths:
       - target/pit-reports/
+
+package-jar:
+  stage: package
+  extends: .code-changes
+  script:
+    - mvn $MAVEN_CLI_OPTS package -DskipTests
+  artifacts:
+    paths:
+      - target/catalog-*.jar
+    expire_in: 1 week
+
+docker-image:
+  stage: package
+  extends: [.code-changes, .dind]
+  image: docker:27
+  cache: []
+  needs: ["package-jar"]
+
+  script:
+    # Login to GitLab Container Registry
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
+    # Build once with both tags
+    - docker build -f Dockerfile.ci -t "$CI_REGISTRY_IMAGE:latest" -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+
+    # Push both tags
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    - docker push "$CI_REGISTRY_IMAGE:latest"
+
+    # Record image digest
+    - echo "IMAGE_DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA")" >> image.env
+
+  artifacts:
+    reports:
+      dotenv: image.env
