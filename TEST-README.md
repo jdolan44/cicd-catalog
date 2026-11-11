@@ -7,11 +7,11 @@ My tests already have no gaps with test coverage.
 
 ### Part 4:
 My original tests for ProductAvailabilityPolicy are shown here:
-![original test cases](images/original_tests.png)
+![original test cases](docs/original_tests.png)
 Here's the line and branch coverage:
-![Line/Branch coverage of ProductAvailabilityPolicy is 100%](images/product_availability_line_coverage.png)
+![Line/Branch coverage of ProductAvailabilityPolicy is 100%](docs/product_availability_line_coverage.png)
 Here's the mutation test score:
-![Mutation testing](images/mutation_coverage.png)
+![Mutation testing](docs/mutation_coverage.png)
 
 Table results:
 

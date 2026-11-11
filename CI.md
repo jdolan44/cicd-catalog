@@ -6,7 +6,7 @@ As asked, the repository has been configured to no longer contain secrets. [Here
 
 To introduce a compiler error, I removed the opening brace used in the class declaration for `ProductController.java`. The below image shows the introduced bug on the left, as well as its corresponding fix on the right.
 
-![an intentional bug which breaks compilation.](images/ci-intentional-bug.png)
+![an intentional bug which breaks compilation.](docs/ci-intentional-bug.png)
 
 The below links redirect to both the failing and passing pipelines:
 - [The Failed Pipeline](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/-/pipelines/2972615928)
@@ -23,7 +23,7 @@ Lines 981 through 1001 also show errors from java compilation, each of which rea
 ## Part 2: Stages, Unit Tests, Artifacts
 
 To introduce a failed test case, I modified a business rule in `ProductService.java` which asserts that a product's quantity cannot be increased after it is discontinued. The below image shows where the bug was introduced (and subsequently fixed). 
-![A bug which breaks two unit tests](images/unit-test-breaking-bug.png)
+![A bug which breaks two unit tests](docs/unit-test-breaking-bug.png)
 
 The relevant pipelines are listed below:
 - [The Failed Pipeline](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/-/pipelines/2972977890)
@@ -74,7 +74,7 @@ As expected, the integration tests took much longer than unit testing. Integrati
 
 ### The Failed Pipeline
 The failed pipeline test can be found at the commit [here](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/-/pipelines/2990833090). The below image confirms that both integration tests for scenario p3 have failed by commenting out the guardrail check in `ProductService`.
-![A pipeline indicating that two tests from category p3 have failed](images/broken_p3_tests.png)
+![A pipeline indicating that two tests from category p3 have failed](docs/broken_p3_tests.png)
 
 ### Advantage of Integration Testing
 One advantage of these integration tests is that they can verify whether the service accidentally updates data in Postgres. Unit tests easily verify that an invalid request is rejected, but integration testing also confirms the state of the database is consistent during a rejection. For example, the P3 scenario not only checks for rejection, but also verifies that the database still contains the original price value after rejection.
