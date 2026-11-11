@@ -218,7 +218,7 @@ server: envoy
 content-length: 0
 ```
 
-## P7. HTTPS at the Ingress
+## P7: HTTPS at the Ingress
 
 ### 1-2: Certificate and TLS Secret
 Terminal output for each command requested in steps 1-2:
@@ -292,3 +292,86 @@ curl -sS --cacert catalog.crt --resolve "catalog.local:${PORT}:127.0.0.1" https:
 ### 5. TLS Troubleshooting
 During TLS setup, I ran into a few issues but was able to successfully troubleshoot them. First, I made changes to my ingress manifest but forgot to apply the changes using `kubectl apply`. I diagnosed this via the `kubectl get ingress` command, which showed that my ingress was not using port 443. After reapplying the manifest, I also forgot to switch the port number, since they are automatically reassigned after each apply. This is also when I realized that two separate ports are used to forward to 80 and 443 respectively.
 
+## P8: Smoke Test
+
+Variables used for the HTTPS ingress run
+```bash
+PORT=62313
+BASE=https://catalog.local:${PORT}
+OPTS=(--cacert catalog.crt --resolve "catalog.local:${PORT}:127.0.0.1" --max-time 15)
+```
+
+Run on November 10, 2026, against the Kubernetes ingress over HTTPS. S1 returned product ID `6`, so the remaining product-specific commands used `ID=6`. S9 used `-1` as the missing ID.
+
+| Case | Exact command run | Expected status | Actual status | Result |
+| --- | --- | --- | --- | --- |
+| S1 | `curl -sS "${OPTS[@]}" -i -X POST "$BASE/api/v1/products" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":80.00,"stockQuantity":10,"category":"ELECTRONICS"}'` | 201 | 201 | PASS |
+| S2 | `curl -sS "${OPTS[@]}" -i "$BASE/api/v1/products/$ID"` | 200, same values | 200, same values | PASS |
+| S3 | `curl -sS "${OPTS[@]}" -i "$BASE/api/v1/products"` | 200 | 200 | PASS |
+| S4 | `curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":40,"stockQuantity":10,"category":"ELECTRONICS","discontinued":false}'` | 200 | 200 | PASS |
+| S5 | `curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":19.99,"stockQuantity":10,"category":"ELECTRONICS","discontinued":false}'` | 400 | 400 | PASS |
+| S6 | `curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":40,"stockQuantity":11,"category":"ELECTRONICS","discontinued":true}'` | 400 | 400 | PASS |
+| S7 | `curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":41,"stockQuantity":10,"category":"ELECTRONICS","discontinued":true}'` | 400 | 400 | PASS |
+| S8 | `curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":40,"stockQuantity":9,"category":"ELECTRONICS","discontinued":true}'` | 200 | 200 | PASS |
+| S9 | `curl -sS "${OPTS[@]}" -i "$BASE/api/v1/products/-1"` | 404 | 404 | PASS |
+| S10 | `curl -sS "${OPTS[@]}" -i -X DELETE "$BASE/api/v1/products/$ID"`<br>`curl -sS "${OPTS[@]}" -i "$BASE/api/v1/products/$ID"` | 204 (or 200), then 404 | 204, then 404 | PASS |
+
+Between S5 and S6, this setup request marked the product discontinued while keeping the price at 40 and the stock at 10. It returned `200 OK`.
+
+```bash
+curl -sS "${OPTS[@]}" -i -X PUT "$BASE/api/v1/products/$ID" -H 'Content-Type: application/json' -d '{"name":"Smoke pen","unitPrice":40,"stockQuantity":10,"category":"ELECTRONICS","discontinued":true}'
+```
+
+### Console results
+
+HTTP status lines and response bodies from the run are shown below.
+
+```text
+=== S1 ===
+HTTP/1.1 201 Created
+{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false}
+
+=== S2 ===
+HTTP/1.1 200 OK
+{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false}
+
+=== S3 ===
+HTTP/1.1 200 OK
+[{"id":1,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":2,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":3,"name":"Mechanical Keyboard","category":"ELECTRONICS","description":"A mechanical keyboard for testing the Ingress","unitPrice":79.99,"stockQuantity":15,"discontinued":false},{"id":4,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false},{"id":5,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false},{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false}]
+
+=== S4 ===
+HTTP/1.1 200 OK
+{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":40,"stockQuantity":10,"discontinued":false}
+
+=== S5 ===
+HTTP/1.1 400 Bad Request
+{"error":"Product price cannot be decreased by more than 50% in one update"}
+
+=== Setup for S6–S8 ===
+HTTP/1.1 200 OK
+{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":40,"stockQuantity":10,"discontinued":true}
+
+=== S6 ===
+HTTP/1.1 400 Bad Request
+{"error":"The stock quantity of a discontinued product cannot be increased"}
+
+=== S7 ===
+HTTP/1.1 400 Bad Request
+{"error":"The price of a discontinued product cannot be modified"}
+
+=== S8 ===
+HTTP/1.1 200 OK
+{"id":6,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":40,"stockQuantity":9,"discontinued":true}
+
+=== S9 ===
+HTTP/1.1 404 Not Found
+{"error":"Product with ID -1 not found"}
+
+=== S10 DELETE ===
+HTTP/1.1 204 No Content
+
+=== S10 GET ===
+HTTP/1.1 404 Not Found
+{"error":"Product with ID 6 not found"}
+
+```
