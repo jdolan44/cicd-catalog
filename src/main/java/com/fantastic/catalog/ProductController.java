@@ -19,6 +19,11 @@ public class ProductController {
         this.service = service;
     }
 
+    @GetMapping("/version")
+    public String version() {
+        return "Catalog API - Version 2";
+    }
+
     @GetMapping
     public List<Product> getAllProducts() {
         return service.getAllProducts();
