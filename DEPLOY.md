@@ -83,7 +83,7 @@ The deployment selector uses the labels `app: catalog-api` and `tier: backend` i
 
 ## P6: Ingress Setup
 
-For setup of `cloud-provider-kind`, I decided to use port-mapping mode. The mode chosen seems to have no effect on the application behavior, it just changes how exactly the network traffic is routed. In tunnel mode, the ingress is accessed through its assigned IP address. I chose port-mapping mode, since i found it easier to access the ingress through localhost and simply change the port number which Docker assigns to it.
+For setup of `cloud-provider-kind`, I decided to use port-mapping mode. The mode chosen seems to have no effect on the application behavior, it just changes how exactly the network traffic is routed. In tunnel mode, the ingress is accessed through its assigned IP address. I chose port-mapping mode, since I found it easier to access the ingress through localhost and simply change the port number which Docker assigns to it.
 
 Output from `kubectl get ingressclass`:
 
@@ -294,9 +294,8 @@ During TLS setup, I ran into a few issues but was able to successfully troublesh
 
 ## P8: Smoke Test
 
-Variables used for the HTTPS ingress run
+Variables used for the HTTPS ingress run:
 ```bash
-PORT=62313
 BASE=https://catalog.local:${PORT}
 OPTS=(--cacert catalog.crt --resolve "catalog.local:${PORT}:127.0.0.1" --max-time 15)
 ```
@@ -375,3 +374,320 @@ HTTP/1.1 404 Not Found
 {"error":"Product with ID 6 not found"}
 
 ```
+## P9: Resilience Experiments
+
+### Experiment 1: Self-healing
+
+Terminal command for pod deletion:
+```text
+kubectl delete pod catalog-api-6b77fddb9f-mrzvt
+pod "catalog-api-6b77fddb9f-mrzvt" deleted from default namespace
+```
+
+Output from second terminal: a constant loop of HTTP requests. The loop continued to return 200 during and after pod deletion.
+
+```text
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ while true; do
+  curl -s -o /dev/null -w '%{http_code}\n' --max-time 2 \
+    -H 'Host: catalog.local' \
+    "http://localhost:${PORT}/api/v1/products"
+  sleep 0.2
+done
+200
+200
+200
+200
+200
+200
+200
+200
+...
+```
+
+Output of `kubectl get pods -o wide -w`:
+```text
+NAME                           READY   STATUS    RESTARTS       AGE     IP           NODE              NOMINATED NODE   READINESS GATES
+catalog-api-6b77fddb9f-mrzvt   1/1     Running   0              8m18s   10.244.1.3   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   1/1     Running   9 (129m ago)   31h     10.244.2.2   catalog-worker    <none>           <none>
+db-0                           1/1     Running   7 (130m ago)   2d6h    10.244.2.3   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-mrzvt   1/1     Terminating   0              8m44s   10.244.1.3   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Pending       0              0s      <none>       <none>            <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Pending       0              0s      <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     ContainerCreating   0              0s      <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-mrzvt   0/1     Error               0              8m44s   10.244.1.3   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Running             0              1s      10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-mrzvt   0/1     Error               0              8m45s   10.244.1.3   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-mrzvt   0/1     Error               0              8m45s   10.244.1.3   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   1/1     Running             0              23s     10.244.1.4   catalog-worker2   <none>           <none>
+```
+
+The above output shows Kubernetes' attempt to create a new api pod after deletion. I was surprised to see that the pod being deleted (`catalog-api-6b77fddb9f-mrzvt`) had a few moments in time where its status was "Error". Perhaps this is because Kubernetes avoids deleting the pod fully until a new pod is created. However, in general, the reports seem to verify that as the pod was being terminated, another one was created in its place.
+
+### Experiment 2: Data Persistence
+
+Experiment terminal output: A new product is added, then the db-0 pod is deleted, then the final GET request is called after the db pod was restored.
+```text
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i -X POST "http://localhost:${PORT}/api/v1/products" \
+  -H "Host: catalog.local" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Test Product",
+    "category": "ELECTRONICS",
+    "description": "A sample product",
+    "unitPrice": 80.00,
+    "stockQuantity": 10
+  }'
+HTTP/1.1 201 Created
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: application/json
+date: Wed, 11 Nov 2026 16:36:59 GMT
+x-envoy-upstream-service-time: 485
+server: envoy
+transfer-encoding: chunked
+
+{"id":7,"name":"Test Product","category":"ELECTRONICS","description":"A sample product","unitPrice":80.00,"stockQuantity":10,"discontinued":false}
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl delete pod db-0
+pod "db-0" deleted from default namespace
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i "http
+://localhost:${PORT}/api/v1/products"   -H "Host: catalog.local"
+HTTP/1.1 200 OK
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: application/json
+date: Wed, 11 Nov 2026 16:39:54 GMT
+x-envoy-upstream-service-time: 4
+server: envoy
+transfer-encoding: chunked
+
+[{"id":1,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":2,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false},{"id":3,"name":"Mechanical Keyboard","category":"ELECTRONICS","description":"A mechanical keyboard for testing the Ingress","unitPrice":79.99,"stockQuantity":15,"discontinued":false},{"id":4,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false},{"id":5,"name":"Smoke pen","category":"ELECTRONICS","description":null,"unitPrice":80.00,"stockQuantity":10,"discontinued":false},{"id":7,"name":"Test Product","category":"ELECTRONICS","description":"A sample product","unitPrice":80.00,"stockQuantity":10,"discontinued":false}]josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$
+```
+
+Terminal output of `kubectl get pods -o wide -w`, showing the pod restoration:
+
+```text
+NAME                           READY   STATUS    RESTARTS       AGE     IP           NODE              NOMINATED NODE   READINESS GATES
+catalog-api-6b77fddb9f-98lrj   1/1     Running   3 (21m ago)    11h     10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   1/1     Running   12 (21m ago)   43h     10.244.2.2   catalog-worker    <none>           <none>
+db-0                           1/1     Running   8 (22m ago)    2d18h   10.244.2.3   catalog-worker    <none>           <none>
+db-0                           1/1     Terminating   8 (22m ago)    2d18h   10.244.2.3   catalog-worker    <none>           <none>
+db-0                           0/1     Completed     8 (22m ago)    2d18h   10.244.2.3   catalog-worker    <none>           <none>
+db-0                           0/1     Completed     8 (22m ago)    2d18h   10.244.2.3   catalog-worker    <none>           <none>
+db-0                           0/1     Completed     8 (22m ago)    2d18h   10.244.2.3   catalog-worker    <none>           <none>
+db-0                           0/1     Pending       0              0s      <none>       <none>            <none>           <none>
+db-0                           0/1     Pending       0              0s      <none>       catalog-worker    <none>           <none>
+db-0                           0/1     ContainerCreating   0              0s      <none>       catalog-worker    <none>           <none>
+db-0                           0/1     Running             0              1s      10.244.2.4   catalog-worker    <none>           <none>
+db-0                           1/1     Running             0              12s     10.244.2.4   catalog-worker    <none>           <none>
+```
+
+After pod deletion, all data was kept intact despite the only existing pod being removed. This is likely due to the presence of a PersistentVolumeClaim, which ensures that data is preserved even when all existing pods go down.
+
+### Experiment 3: Scaling
+
+Experiment terminal output: The first `kubectl apply` scales the application up, and the second `kubectl apply` scales the application down (both by changing `replicas: _` in `k8s/catalog-api.yaml`). After each apply, a GET request verifies that the ingress remains intact.
+
+```text
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl apply -f k8s/catalog-api.yaml
+deployment.apps/catalog-api configured
+service/catalog-api unchanged
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i "http://localhost:${PORT}/api/v1/products/1"   -H "Host: catalog.local"
+HTTP/1.1 200 OK
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: application/json
+date: Wed, 11 Nov 2026 17:06:47 GMT
+x-envoy-upstream-service-time: 10
+server: envoy
+transfer-encoding: chunked
+
+{"id":1,"name":"Test Product","category":"ELECTRONICS","description":"Test josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl apply -f k8s/catalog-api.yaml
+deployment.apps/catalog-api configured
+service/catalog-api unchanged
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i "http://localhost:${PORT}/api/v1/products/1"   -H "Host: catalog.local"
+HTTP/1.1 200 OK
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: application/json
+date: Wed, 11 Nov 2026 17:07:26 GMT
+x-envoy-upstream-service-time: 4
+server: envoy
+transfer-encoding: chunked
+
+{"id":1,"name":"Test Product","category":"ELECTRONICS","description":"Test description","unitPrice":10.99,"stockQuantity":500,"discontinued":false}
+```
+
+Terminal output of `kubectl get pods -o wide`: Shows the creation and deletion of the third pod.
+
+```text
+NAME                           READY   STATUS    RESTARTS       AGE   IP           NODE              NOMINATED NODE   READINESS GATES
+catalog-api-6b77fddb9f-98lrj   1/1     Running   3 (49m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   1/1     Running   12 (49m ago)   43h   10.244.2.2   catalog-worker    <none>           <none>
+db-0                           1/1     Running   0              27m   10.244.2.4   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Pending   0              0s    <none>       <none>            <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Pending   0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     ContainerCreating   0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Running             0              1s    10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   1/1     Running             0              33s   10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   1/1     Terminating         0              40s   10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Error               0              41s   10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Error               0              41s   10.244.1.4   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-pmts8   0/1     Error               0              41s   10.244.1.4   catalog-worker2   <none>           <none>
+```
+
+The terminal output confirms that scaling changes to the API pod do not have an effect on the ingress. This makes sense in the context of Kubernetes, since the ingress is designed to reliably manage requests to pods, regardless of their creation or deletion.
+
+### Experiment 4: Rollback
+
+To test the rollback feature, I added the following endpoint in ProductController.java. The endpoint `api/v1/products/version` is not present in the original API.
+
+```java
+@GetMapping("/version")
+public String version() {
+    return "Catalog API - Version 2";
+}
+```
+
+The commit pipeline for this change can be found [here](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/-/pipelines/3055547437). The commit SHA of the newly created image is 05c1a303, which can be found in the [container registry](https://gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog/container_registry/12871272).
+
+During this experiment, the image SHA was changed to the newer version in `k8s/catalog-api.yaml`. Then, `kubectl apply` makes the change to the deployment. After verifying that the endpoint now exists, the deployment is rolled back. This is followed by a kubectl confirmation that the image has reverted to the previous SHA (`43fcf561`), and another call to the added endpoint to verify it no longer exists (via a 400 response).
+
+```text
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl apply -f k8s/catalog-api.yaml
+deployment.apps/catalog-api configured
+service/catalog-api unchanged
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl get pods
+NAME                           READY   STATUS    RESTARTS   AGE
+catalog-api-74c576cccf-89hvg   1/1     Running   0          112s
+catalog-api-74c576cccf-hhs7v   1/1     Running   0          75s
+db-0                           1/1     Running   0          62m
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i "http://localhost:${PORT}/api/v1/products/version"   -H "Host: catalog.local"
+HTTP/1.1 200 OK
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: text/plain;charset=UTF-8
+content-length: 23
+date: Wed, 11 Nov 2026 17:40:59 GMT
+x-envoy-upstream-service-time: 5
+server: envoy
+
+Catalog API - Version 2
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl rollout status deployment/catalog-api
+deployment "catalog-api" successfully rolled out
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl rollout history deployment/catalog-api
+deployment.apps/catalog-api
+REVISION  CHANGE-CAUSE
+1         <none>
+2         <none>
+3         <none>
+4         <none>
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl rollout undo deployment/catalog-api
+Warning: resource deployments/catalog-api was previously managed with 'kubectl apply'. Rolling back will not update the kubectl.kubernetes.io/last-applied-configuration annotation, which may cause unexpected behavior on future 'kubectl apply' operations. Consider using 'kubectl apply' with your previous configuration file instead.
+deployment.apps/catalog-api rolled back
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl rollout status deployment/catalog-api
+Waiting for deployment "catalog-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "catalog-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "catalog-api" rollout to finish: 1 out of 2 new replicas have been updated...
+Waiting for deployment "catalog-api" rollout to finish: 1 old replicas are pending termination...
+Waiting for deployment "catalog-api" rollout to finish: 1 old replicas are pending termination...
+deployment "catalog-api" successfully rolled out
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ kubectl get deployment catalog-api \
+  -o jsonpath='{.spec.template.spec.containers[*].image}{"\n"}'
+registry.gitlab.com/university-of-scranton/computing-sciences/courses/se-516/students/joseph-dolan/catalog:43fcf561
+
+josep@JTDmachine:/mnt/c/Users/josep/IdeaProjects/catalog-api$ curl -i "http://localhost:${PORT}/api/v1/products/version"   -H "Host: catalog.local"
+HTTP/1.1 400 Bad Request
+vary: Origin,Access-Control-Request-Method,Access-Control-Request-Headers
+content-type: application/json
+date: Wed, 11 Nov 2026 17:44:40 GMT
+x-envoy-upstream-service-time: 68
+server: envoy
+transfer-encoding: chunked
+
+{"timestamp":"2026-11-11T17:44:40.637+00:00","status":400,"error":"Bad Request","path":"/api/v1/products/version"}
+```
+
+Output of `kubectl get pofs -o wide -w`: verifies the creation and deletion of pods during both the `apply` step and the `rollback` step.
+
+```text
+NAME                           READY   STATUS    RESTARTS       AGE   IP           NODE              NOMINATED NODE   READINESS GATES
+catalog-api-6b77fddb9f-98lrj   1/1     Running   3 (79m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   1/1     Running   12 (79m ago)   44h   10.244.2.2   catalog-worker    <none>           <none>
+db-0                           1/1     Running   0              57m   10.244.2.4   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Pending   0              0s    <none>       <none>            <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Pending   0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     ContainerCreating   0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Running             0              5s    10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   1/1     Running             0              37s   10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   1/1     Terminating         3 (82m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Pending             0              0s    <none>       <none>            <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Pending             0              0s    <none>       catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     ContainerCreating   0              0s    <none>       catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Error               3 (83m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Error               3 (83m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-98lrj   0/1     Error               3 (83m ago)    12h   10.244.1.2   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Running             0              6s    10.244.2.5   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   1/1     Running             0              37s   10.244.2.5   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   1/1     Terminating         12 (83m ago)   44h   10.244.2.2   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   0/1     Error               12 (83m ago)   44h   10.244.2.2   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   0/1     Error               12 (83m ago)   44h   10.244.2.2   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-wdq4s   0/1     Error               12 (83m ago)   44h   10.244.2.2   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-hhzjr   0/1     Pending             0              0s    <none>       <none>            <none>           <none>
+catalog-api-6b77fddb9f-hhzjr   0/1     Pending             0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-hhzjr   0/1     ContainerCreating   0              0s    <none>       catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-hhzjr   0/1     Running             0              1s    10.244.1.6   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-hhzjr   1/1     Running             0              33s   10.244.1.6   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   1/1     Terminating         0              4m36s   10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-v5ns5   0/1     Pending             0              0s      <none>       <none>            <none>           <none>
+catalog-api-6b77fddb9f-v5ns5   0/1     Pending             0              0s      <none>       catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-v5ns5   0/1     ContainerCreating   0              0s      <none>       catalog-worker    <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Error               0              4m36s   10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Error               0              4m37s   10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-74c576cccf-89hvg   0/1     Error               0              4m37s   10.244.1.5   catalog-worker2   <none>           <none>
+catalog-api-6b77fddb9f-v5ns5   0/1     Running             0              1s      10.244.2.6   catalog-worker    <none>           <none>
+catalog-api-6b77fddb9f-v5ns5   1/1     Running             0              33s     10.244.2.6   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   1/1     Terminating         0              4m32s   10.244.2.5   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Error               0              4m32s   10.244.2.5   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Error               0              4m33s   10.244.2.5   catalog-worker    <none>           <none>
+catalog-api-74c576cccf-hhs7v   0/1     Error               0              4m33s   10.244.2.5   catalog-worker    <none>           <none>
+```
+
+This experiment shows the convenience of the `rollback` feature in kubernetes. Simply using the rollback command allows an `apply` step to be undone quickly and efficiently. I can see this being useful in the event that a bugged and/or dangerous commit makes its way into production, and a reversion to an old version is necessary immediately.
+
+## P9: Final Report
+
+1. Your Deployment has metadata.labels, spec.selector.matchLabels and
+   spec.template.metadata.labels, and your Service has a selector. What does each one do,
+   and why does the Service selector leave out version?
+   - `metadata.labels` creates labels used to identify the API deployment object itself. `spec.selector.matchLabels` is used by the Deployment object to figure out which pods belong to that deployment. `spec.template.metadata.labels` defines the label for each pod in the deployment, and allows them to be discovered by the Deployment and Service. The service selector helps to identify which pods can be accessed by the Service object. This selector does not include a version because Kubernetes allows for pods of different versions to be run simultaneously. For example, if a developer wants to slowly roll out a feature by creating a single new pod with a newer version, all pods can be identified by the service regardless of their version ID.
+2. Why is PostgreSQL a StatefulSet with volumeClaimTemplates while the API is a
+   Deployment? What would go wrong if the database were a Deployment with 2 replicas?
+   - PostgreSQL is "Stateful" because databases inherently need to represent a consistent state, so it must be represented with a StatefulSet with volumeClaimTemplates. In contrast, the API is "Stateless", and therefore better suited as a deployment. The stateless APIs can be created and destroyed at any time because they do not contain any intrinsic data that may be lost. On the other hand, the database pods need a way to persist data after their deletion. If the database were a deployment with two replicas, each pod may have its own state that is completely deleted upon the pod's destruction. Another possible issue is that recreation of a database pod may overwrite existing data in the database, causing it to be lost.
+3. Follow one HTTPS request from your curl to a catalog API pod: name each component it
+   passes through (Ingress controller, Service, pod), and say where the encryption ends.
+   - An HTTPS request is first sent to the ingress controller, then to a service, then to a ready pod controlled by the service. Once the request is handled, it is routed backwards to the client which made the request. HTTPS encryption ends when it is received by the Ingress controller. From there, it is routed using standard HTTP through the other components in the cluster.
+4. What is the difference between your readiness probe and your liveness probe? Describe
+   what happens to traffic through the Ingress if the readiness path is wrong.
+   - A liveness probe determines if the pod is healthy. In the case of catalog-api, it simply checks if port 8080 can be accessed. In contrast, a readiness probe checks if the pod is ready to handle requests. In the catalog-api, this check is done via a GET request of all products. If the readiness path is incorrect for a pod, it is not given any traffic from the ingress. Even if the pod is capable of handling traffic, a failed readiness probe notifies the ingress that it should not send traffic to the pod.  
+5. Kubernetes Secrets are base64-encoded, not encrypted. Who can read your catalog-db
+   and catalog-tls Secrets, and why must neither be committed to Git?
+   - The secrets can be accessed by anyone who can read the files which the secrets were created from (namely, `.env` and `catalog.crt`). They can also be accessed by anyone with access to the kubernetes cluster. Base64 encoding is different from encryption because encodings can be very easily decoded to obtain the original data. No secret files should be commited to Git since they can always be accessed by a commit SHA, even if the secret files are removed in a later commit.
+6. Describe one thing that broke while you did this assignment, the commands you used to
+   find the cause (describe, logs, events, ...) and the fix.
+   - A common problem I faced during the assignment was having an incorrect port set for curl commands. Since I used port-forwarding, I did not realize that each new run of cloud-provider-kind uses a new port. I identified the problem using `docker ps`, and found that the port had changed. Similarly, I tried to use the same port after setting up HTTPS, and quickly realized that two separate ports were used for HTTP and HTTPS.
+7. Use of AI. Which tools did you use, for which parts, and one place where you had to
+   correct or reject what the AI suggested.
+   - I used ChatGPT during the following parts. It was mostly used to generate documents which were then verified by me.
+     - P1: to generate a baseline kind-cluster.yaml file.
+     - P2: to assist in the creation of new pipeline stages, as well as hidden stages so that not every commit would cause a new pipeline.
+     - P4: to generate a baseline postgres.yaml.
+     - P5: to generate a baseline catalog-api.yaml.
+     - P6: to generate a baseline catalog-ingress.yaml, and to troubleshoot the ingress (see further notes below).
+     - P7: error checking in the formatting of my first HTTPS request.
+     - P8: To generate curl commands for each smoke test case, and to format the required table.
+     - P9: To generate commands used in each smoke test (which were then tested by-hand).
+   - The part I had to correct AI on the most during my usage was during a troubleshooting phase when I set up my ingress. I used it to dialogue through what might be the issue, and eventually I gave AI full permissions to fix the issue itself. It understood the issue (automatic port assignment by docker was broken), but unfortunately, it provided a strange workaround which I didn't find to be appropriate. In the end, I discovered that the problem was due to my outdated version of Docker Desktop, so a simple update solved the issue.
